@@ -119,6 +119,7 @@ smartthings edge:drivers:logcat --hub-address <YOUR_HUB_IP>
 2. Tap **`+`** (Add) → **Add device** → **Scan for nearby devices**.
 3. Your Broadlink device will be automatically detected and added as **`Broadlink IR Remote`** (Parent device).
 4. Open the newly added `Broadlink IR Remote` device.
+   - *(Optional)* Open **Settings (⋮ → Settings)** to configure **Broadlink IP Address** manually (default: `192.168.50.52`, or leave blank for LAN auto-discovery).
 5. Tap the **`newAirConditionerDevice`** button.
 6. A new child device named **`LG Air Conditioner #1`** will appear in your device list.
 7. Move the AC device to your desired room and start controlling!

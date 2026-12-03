@@ -5,6 +5,8 @@ local config = {}
 config.DEVICE_PROFILE='BroadlinkRM.v1' -- matches profiles/BroadlinkRM.yaml field 'name'
 config.DEVICE_TYPE='LAN'
 
+config.DEFAULT_BROADLINK_IP='192.168.50.52'
+
 config.DISCOVER_TIMEOUT_SEC=10
 config.COMMAND_TIMEOUT_SEC=10
 

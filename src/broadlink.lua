@@ -25,6 +25,50 @@ local packet_counter=1
 -- Custom capabilities
 local capability_learnCode = capabilities["forgottenpeace60271.learnCode"]
 
+-- Validate IPv4 address string (e.g. "192.168.50.52")
+local function is_valid_ipv4(ip)
+    if type(ip) ~= "string" then return false end
+    local a, b, c, d = ip:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+    if not a then return false end
+    for _, octet in ipairs({a, b, c, d}) do
+        local n = tonumber(octet)
+        if not n or n < 0 or n > 255 then return false end
+    end
+    return true
+end
+
+-- Extract validated manual IP address from device preferences, or nil if unset/invalid
+function broadlink.get_preferred_ip(st_device)
+    local raw = st_device and st_device.preferences and st_device.preferences.ipAddress
+    if type(raw) ~= "string" then return nil end
+    local trimmed = raw:match("^%s*(.-)%s*$")
+    if trimmed == "" then return nil end
+    if not is_valid_ipv4(trimmed) then
+        log.warn("Ignoring invalid ipAddress preference: " .. tostring(raw))
+        return nil
+    end
+    return trimmed
+end
+
+-- Resolve and persist the Broadlink device IP using preference -> discovery -> persisted -> default
+-- @return string|nil resolved IP, boolean true if persisted IP field changed
+function broadlink.sync_device_ip(driver, st_device)
+    if not st_device then return nil, false end
+    local dni = st_device.device_network_id
+    local pref_ip = broadlink.get_preferred_ip(st_device)
+    local discovered_ip = driver and driver._macaddr_to_ip and dni and driver._macaddr_to_ip[dni]
+    local persisted_ip = st_device:get_field("ip")
+    local resolved_ip = pref_ip or discovered_ip or (persisted_ip ~= "" and persisted_ip or nil) or config.DEFAULT_BROADLINK_IP
+
+    local changed = (resolved_ip ~= nil and resolved_ip ~= persisted_ip)
+    if changed then
+        log.info(string.format("Updating Broadlink device IP (%s): %s -> %s",
+            tostring(dni), tostring(persisted_ip), tostring(resolved_ip)))
+        st_device:set_field("ip", resolved_ip, { persist = true })
+    end
+    return resolved_ip, changed
+end
+
 
 -- @param  str string - bytes to show
 -- @return string - hex display of the str bytes
@@ -117,9 +161,10 @@ end
 -- see: https://github.com/mjg59/python-broadlink/blob/master/protocol.md#network-discovery
 
 -- broadcast a Broadlink udp multicast discovery packet
+-- @param target_ip? string - optional IPv4 address to probe alongside broadcast
 -- @return string - response payload
 -- @return string - remote ip
-function broadlink.broadcast_discovery()
+function broadlink.broadcast_discovery(target_ip)
     log.debug('broadlink.broadcast_discovery() entered')
     -- construct discovery packet
     local now = os.date('*t')
@@ -138,8 +183,13 @@ function broadlink.broadcast_discovery()
     udp:settimeout(config.DISCOVER_TIMEOUT_SEC)
     log.info('Sending UDP broadcast to discover devices on network')
     udp:sendto(discover_packet, DISCOVER_ADDRESS, DISCOVER_PORT)
-    udp:sendto(discover_packet, '192.168.0.255', DISCOVER_PORT)
-    udp:sendto(discover_packet, '192.168.0.220', DISCOVER_PORT)
+    if is_valid_ipv4(target_ip) then
+        local subnet_prefix = target_ip:match("^(%d+%.%d+%.%d+%.)%d+$")
+        if subnet_prefix then
+            udp:sendto(discover_packet, subnet_prefix .. '255', DISCOVER_PORT)
+        end
+        udp:sendto(discover_packet, target_ip, DISCOVER_PORT)
+    end
 
     local res, remote_ip = udp:receivefrom()
     udp:close()
@@ -247,11 +297,16 @@ local function send_packet(packet_type, payload, st_device, encryption_key)
     log.debug("send_packet() final packet (with checksum)="..printhex(packet))
 
     -- send packet via UDP
-    log.info('sending packet via UDP to '..st_device:get_field("ip"))
+    local target_ip = st_device:get_field("ip") or broadlink.get_preferred_ip(st_device) or config.DEFAULT_BROADLINK_IP
+    if not target_ip or target_ip == "" then
+        log.error('send_packet(): no IP address configured for Broadlink device')
+        return nil
+    end
+    log.info('sending packet via UDP to '..tostring(target_ip))
     local udp = socket.udp()
     udp:setsockname('*', 0)
     udp:settimeout(config.COMMAND_TIMEOUT_SEC)
-    udp:sendto(packet, st_device:get_field("ip"), COMMAND_PORT)
+    udp:sendto(packet, target_ip, COMMAND_PORT)
 
     local resp = udp:receive()
     log.debug("send_packet() response="..printhex(resp))

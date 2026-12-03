@@ -87,22 +87,17 @@ local function get_broadlink_device(driver, device)
     return nil
   end
 
-  -- Ensure IP is configured
-  local ip = broadlink_dev:get_field("ip")
-  if not ip or ip == "" then
-    ip = (driver._macaddr_to_ip and driver._macaddr_to_ip[broadlink_dev.device_network_id]) or "192.168.0.220"
-    log.info("[AC IR] Populating Broadlink device IP: " .. ip)
-    broadlink_dev:set_field("ip", ip, { persist = true })
-  end
+  -- Ensure IP is configured and synchronized with user preference
+  local ip, ip_changed = broadlink.sync_device_ip(driver, broadlink_dev)
 
   if not broadlink_dev:get_field("broadlink_device_type") then
     local dt = (driver._macaddr_to_device_type and driver._macaddr_to_device_type[broadlink_dev.device_network_id]) or 0x5f36
     broadlink_dev:set_field("broadlink_device_type", dt, { persist = true })
   end
 
-  -- Ensure authenticated
-  if not broadlink_dev:get_field("broadlink_encryption_key") then
-    log.info("[AC IR] Authenticating Broadlink device before transmission")
+  -- Ensure authenticated (or re-authenticate if IP changed)
+  if ip_changed or not broadlink_dev:get_field("broadlink_encryption_key") then
+    log.info("[AC IR] Authenticating Broadlink device before transmission (ip=" .. tostring(ip) .. ")")
     broadlink.auth(broadlink_dev)
   end
 

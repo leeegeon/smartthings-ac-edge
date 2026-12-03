@@ -22,18 +22,14 @@ function lifecycle_handler.init(driver, device)
   -- this must be a BroadlinkRM LAN device
 
   -- find the device's current IP
-
+  local pref_ip = broadlink.get_preferred_ip(device)
   if not driver._macaddr_to_ip[device.device_network_id] or not driver._macaddr_to_device_type[device.device_network_id] then
     -- no cached info, broadcast to discover
-    disco.do_discover(driver, nil)
+    disco.do_discover(driver, nil, pref_ip or config.DEFAULT_BROADLINK_IP)
   end
 
-  local device_ip = driver._macaddr_to_ip[device.device_network_id] or device:get_field("ip")
-  if not device_ip or device_ip == "" then
-    device_ip = "192.168.0.220"
-  end
+  local device_ip = broadlink.sync_device_ip(driver, device)
   log.info('using ip='..tostring(device_ip)..' for device with macaddr='..device.device_network_id)
-  device:set_field("ip", device_ip, { persist = true })
   local device_type = driver._macaddr_to_device_type[device.device_network_id] or device:get_field("broadlink_device_type") or 0x5f36
   device:set_field("broadlink_device_type", device_type, { persist = true })
 
@@ -70,6 +66,32 @@ function lifecycle_handler.added(driver, device)
   log.info('lifecycle_handler.added() entered')
   device:emit_event(capabilities.switch.switch('off'))
   log.info('lifecycle_handler.added() exiting')
+end
+
+function lifecycle_handler.infoChanged(driver, device, event, args)
+  log.info('lifecycle_handler.infoChanged() entered for device_network_id='..tostring(device.device_network_id))
+  if device.device_network_id:find("^BroadlinkRM_Virtual") or device.device_network_id:find("^BroadlinkRM_AC") then
+    return
+  end
+
+  local old_ip = args and args.old_st_store and args.old_st_store.preferences and args.old_st_store.preferences.ipAddress
+  local new_ip = device.preferences and device.preferences.ipAddress
+  local pref_ip = broadlink.get_preferred_ip(device)
+  local is_cleared = (type(new_ip) ~= "string" or new_ip:match("^%s*$") ~= nil)
+
+  if old_ip ~= new_ip and is_cleared then
+    device:set_field("ip", nil, { persist = true })
+    if driver._macaddr_to_ip then
+      driver._macaddr_to_ip[device.device_network_id] = nil
+    end
+    disco.do_discover(driver, nil, false)
+  end
+
+  local resolved_ip, changed = broadlink.sync_device_ip(driver, device)
+  if changed or (old_ip ~= new_ip and pref_ip) then
+    log.info('infoChanged resolved Broadlink IP='..tostring(resolved_ip)..' changed='..tostring(changed))
+    broadlink.auth(device)
+  end
 end
 
 function lifecycle_handler.removed(_, device)

@@ -38,10 +38,12 @@ end
 -- broadcast to discover devices on the network
 -- populates driver._macaddr_to_ip{} and driver._macaddr_to_device_type{} as a side-effect
 -- @param create_device_cb? nil|fun(driver: STDriver, device_type: string, device_macaddr: string) - optional callback to create new devices
-function disco.do_discover(driver, create_device_cb)
+-- @param target_ip? string|false - optional IP to probe; false disables fallback IP probing
+function disco.do_discover(driver, create_device_cb, target_ip)
     log.debug('disco.do_discover() entered')
     -- TODO: loop for multiple devices
-    local device_res, device_ip = broadlink.broadcast_discovery()
+    local probe_ip = (target_ip ~= false) and (target_ip or config.DEFAULT_BROADLINK_IP) or nil
+    local device_res, device_ip = broadlink.broadcast_discovery(probe_ip)
 
     if device_res ~= nil then
       local device_type, device_macaddr = broadlink.parse_discovery_resp(device_res)

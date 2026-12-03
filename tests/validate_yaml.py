@@ -105,7 +105,11 @@ def test_yaml_files():
     parent_profile = docs["profiles/BroadlinkRM.yaml"]
     comp_ids = [c["id"] for c in parent_profile["components"]]
     assert "newAirConditionerDevice" in comp_ids, "BroadlinkRM.yaml missing newAirConditionerDevice component"
-    print(f"  [PASS] Parent profile has newAirConditionerDevice component: {comp_ids}")
+    pref_names = [p["name"] for p in parent_profile.get("preferences", [])]
+    assert "ipAddress" in pref_names, "BroadlinkRM.yaml missing ipAddress preference"
+    ip_pref = next(p for p in parent_profile["preferences"] if p["name"] == "ipAddress")
+    assert ip_pref["definition"]["default"] == "192.168.50.52", f"Unexpected default ipAddress: {ip_pref['definition'].get('default')}"
+    print(f"  [PASS] Parent profile has newAirConditionerDevice component and ipAddress preference: {comp_ids}")
 
     print("\nAll YAML and Schema Validation Tests Passed Successfully!")
 

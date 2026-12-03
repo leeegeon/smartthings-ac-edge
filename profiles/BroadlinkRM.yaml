@@ -19,6 +19,16 @@ components:
       - id: momentary
         version: 1
 preferences:
+  - title: "Broadlink IP Address"
+    name: ipAddress
+    description: "Manual IP address of the Broadlink device (leave blank for auto-discovery)"
+    required: false
+    preferenceType: string
+    definition:
+      minLength: 0
+      maxLength: 45
+      stringType: text
+      default: "192.168.50.52"
   - title: "Remote code"
     name: remoteCode
     description: "hex code of the command to send"
